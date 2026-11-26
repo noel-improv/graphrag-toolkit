@@ -367,7 +367,7 @@ Using the `ExtractionConfig` and `InferClassificationsConfig` you can customize 
 The shipped prompts hold only instructions, and are sent as the system message. The chunk text and other data go in a separate user message, inside tags suffixed with a hash of the chunk text (for example `<text_3fa9c1d24e678f9c>`), so text in a document cannot close its own tag.
 
 <Aside type="caution" title="Custom prompts written before 3.21">
-  A custom prompt that includes the data placeholders described below, such as `{text}`, is sent as a single message as before, without the hashed tags. The toolkit raises a `UserWarning` and logs a warning the first time it sees such a prompt. To keep the protection, write a custom prompt as instructions only and leave the placeholders out.
+  A custom prompt that includes any of the data placeholders described below, such as `{text}` or `{preferred_topics}`, is sent as a single message as before, without the hashed tags. The toolkit raises a `UserWarning` and logs a warning naming those placeholders the first time it sees such a prompt. To keep the protection, write a custom prompt as instructions only and leave every data placeholder out.
 </Aside>
 
 **Domain entity classifications:**

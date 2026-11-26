@@ -40,14 +40,15 @@ def bounded_args(boundary_from:str, **values:Any) -> Dict[str, str]:
     return args
 
 SINGLE_MESSAGE_WARNING = (
-    'A custom prompt template names its data arguments itself, so it is sent as one message without hashed data tags. '
-    'Write it as instructions only, without data placeholders such as {text}, to send the data inside hashed tags.'
+    'A custom prompt template names data arguments itself ({placeholders}), so it is sent as one message without hashed data tags. '
+    'Write it as instructions only, without any data placeholders, to send the data inside hashed tags.'
 )
 
 @lru_cache(maxsize=None)
-def _warn_single_message(instructions:str) -> None:
-    logger.warning(SINGLE_MESSAGE_WARNING)
-    warnings.warn(SINGLE_MESSAGE_WARNING, UserWarning, stacklevel=3)
+def _warn_single_message(instructions:str, placeholders:str) -> None:
+    message = SINGLE_MESSAGE_WARNING.format(placeholders=placeholders)
+    logger.warning(message)
+    warnings.warn(message, UserWarning, stacklevel=3)
 
 def data_prompt(instructions:str, data_template:str) -> Union[PromptTemplate, ChatPromptTemplate]:
     """`instructions` as the system message and `data_template` as the user message.
@@ -56,8 +57,9 @@ def data_prompt(instructions:str, data_template:str) -> Union[PromptTemplate, Ch
     template written before the split, and is rendered as one user message, as before.
     """
     data_args = set(_FORMAT_FIELD.findall(data_template)) - {BOUNDARY_ARG}
-    if any(f'{{{arg}}}' in instructions for arg in data_args):
-        _warn_single_message(instructions)
+    named = sorted(arg for arg in data_args if f'{{{arg}}}' in instructions)
+    if named:
+        _warn_single_message(instructions, ', '.join(f'{{{arg}}}' for arg in named))
         return PromptTemplate(instructions)
     return ChatPromptTemplate(message_templates=[
         ChatMessage(role=MessageRole.SYSTEM, content=instructions),

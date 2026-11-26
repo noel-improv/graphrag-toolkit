@@ -118,6 +118,18 @@ class TestDataPrompt:
         assert len(user_warnings) == 1
         assert 'instructions only' in str(user_warnings[0].message)
 
+    def test_the_warning_names_the_data_placeholders_that_caused_it(self):
+        data = '<text_{boundary}>\n{text}\n</text_{boundary}>\n<topics_{boundary}>\n{preferred_topics}\n</topics_{boundary}>'
+        custom = 'Extract topics. Prefer these topics: {preferred_topics}'
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            prompt = data_prompt(custom, data)
+
+        assert isinstance(prompt, PromptTemplate)
+        [warning] = [w for w in caught if issubclass(w.category, UserWarning)]
+        assert '({preferred_topics})' in str(warning.message)
+
     def test_braces_in_a_value_are_not_substituted(self):
         prompt = data_prompt('Extract.', DATA)
 
