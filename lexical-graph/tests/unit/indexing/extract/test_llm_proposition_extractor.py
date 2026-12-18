@@ -56,3 +56,23 @@ class TestLLMPropositionExtractorMocked:
         
         assert isinstance(result, list)
         assert len(result) == 0
+
+
+class TestLLMPropositionExtractorCustomPrompt:
+    """A custom template written before the system/user split still gets the chunk."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.filterwarnings('ignore::UserWarning')
+    async def test_a_template_naming_text_is_sent_as_one_message_with_the_chunk(self):
+        from llama_index.core.llms import MockLLM
+        from llama_index.core.prompts import PromptTemplate
+        from graphrag_toolkit.lexical_graph.utils import LLMCache
+
+        extractor = LLMPropositionExtractor(llm=LLMCache(llm=MockLLM(), enable_cache=False), prompt_template='Extract propositions.\n<text>\n{text}\n</text>')
+
+        with patch.object(LLMCache, 'predict', return_value='') as predict:
+            await extractor._extract_propositions('Acme signed.', 'contract.txt')
+
+        (prompt,), args = predict.call_args
+        assert isinstance(prompt, PromptTemplate)
+        assert prompt.format(**args) == 'Extract propositions.\n<text>\n{text}\n</text>'.replace('{text}', 'Acme signed.')

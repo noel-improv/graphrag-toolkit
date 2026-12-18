@@ -10,14 +10,14 @@ from graphrag_toolkit.lexical_graph.utils import LLMCache, LLMCacheType
 from graphrag_toolkit.lexical_graph.indexing.model import Propositions
 from graphrag_toolkit.lexical_graph.indexing.extract.batch_extractor_base import BatchExtractorBase
 from graphrag_toolkit.lexical_graph.indexing.constants import PROPOSITIONS_KEY
-from graphrag_toolkit.lexical_graph.indexing.prompts import EXTRACT_PROPOSITIONS_PROMPT, with_ontology_constraints
+from graphrag_toolkit.lexical_graph.indexing.prompts import EXTRACT_PROPOSITIONS_PROMPT, EXTRACT_PROPOSITIONS_DATA, with_ontology_constraints
 from graphrag_toolkit.lexical_graph.indexing.extract.batch_config import BatchConfig
 from graphrag_toolkit.lexical_graph.indexing.extract.llm_proposition_extractor import LLMPropositionExtractor
 
 from graphrag_toolkit.lexical_graph.indexing.utils.batch_inference_utils import get_request_body
+from graphrag_toolkit.lexical_graph.utils.prompt_data import bounded_args, data_prompt
 
 from llama_index.core.schema import TextNode
-from llama_index.core.prompts import PromptTemplate
 from llama_index.core.schema import NodeRelationship
 
 logger = logging.getLogger(__name__)
@@ -59,9 +59,11 @@ class BatchLLMPropositionExtractorSync(BatchExtractorBase):
             source_info = ''
         
         messages = llm._get_messages(
-            PromptTemplate(with_ontology_constraints(self.prompt_template, self.ontology_constraints)),
-            text=text,
-            source_info=source_info
+            data_prompt(
+                with_ontology_constraints(self.prompt_template, self.ontology_constraints),
+                EXTRACT_PROPOSITIONS_DATA,
+            ),
+            **bounded_args('text', text=text, source_info=source_info)
         )
         return {
             'recordId': node.node_id,

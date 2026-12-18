@@ -11,14 +11,14 @@ from graphrag_toolkit.lexical_graph.indexing.utils.topic_utils import parse_extr
 from graphrag_toolkit.lexical_graph.indexing.extract.preferred_values import PreferredValuesProvider, default_preferred_values
 from graphrag_toolkit.lexical_graph.indexing.model import TopicCollection
 from graphrag_toolkit.lexical_graph.indexing.constants import TOPICS_KEY
-from graphrag_toolkit.lexical_graph.indexing.prompts import EXTRACT_TOPICS_PROMPT, with_ontology_constraints, with_schema_constraints
+from graphrag_toolkit.lexical_graph.indexing.prompts import EXTRACT_TOPICS_PROMPT, EXTRACT_TOPICS_DATA, with_ontology_constraints, with_schema_constraints
 from graphrag_toolkit.lexical_graph.indexing.extract.progress import run_jobs_with_progress
 from graphrag_toolkit.lexical_graph.utils.arg_utils import coalesce
+from graphrag_toolkit.lexical_graph.utils.prompt_data import bounded_args, data_prompt
 
 from llama_index.core.schema import BaseNode
 from llama_index.core.bridge.pydantic import Field
 from llama_index.core.extractors.interface import BaseExtractor
-from llama_index.core.prompts import PromptTemplate
 
 logger = logging.getLogger(__name__)
 
@@ -224,15 +224,19 @@ class TopicExtractor(BaseExtractor):
         """
         def blocking_llm_call():
             return self.llm.predict(
-                PromptTemplate(
-                    template=with_schema_constraints(
+                data_prompt(
+                    with_schema_constraints(
                         with_ontology_constraints(self.prompt_template, self.ontology_constraints),
                         self.schema_constraints,
-                    )
+                    ),
+                    EXTRACT_TOPICS_DATA,
                 ),
-                text=text,
-                preferred_entity_classifications=format_list(preferred_entity_classifications),
-                preferred_topics=format_list(preferred_topics),
+                **bounded_args(
+                    'text',
+                    text=text,
+                    preferred_entity_classifications=format_list(preferred_entity_classifications),
+                    preferred_topics=format_list(preferred_topics)
+                ),
                 #exclude_cache_keys=['preferred_entity_classifications', 'preferred_topics']
             )
         

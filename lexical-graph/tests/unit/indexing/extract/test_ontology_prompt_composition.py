@@ -38,8 +38,10 @@ from graphrag_toolkit.lexical_graph.indexing.constants import PROPOSITIONS_KEY, 
 from graphrag_toolkit.lexical_graph.indexing.extract.batch_config import BatchConfig
 from graphrag_toolkit.lexical_graph.indexing.prompts import (
     EXTRACT_PROPOSITIONS_ANCHOR,
+    EXTRACT_PROPOSITIONS_DATA,
     EXTRACT_PROPOSITIONS_PROMPT,
     EXTRACT_TOPICS_ANCHOR,
+    EXTRACT_TOPICS_DATA,
     EXTRACT_TOPICS_PROMPT,
     ONTOLOGY_CONSTRAINTS_PLACEHOLDER,
     SCHEMA_CONSTRAINTS_PLACEHOLDER,
@@ -48,6 +50,7 @@ from graphrag_toolkit.lexical_graph.indexing.prompts import (
 )
 from graphrag_toolkit.lexical_graph.indexing.utils.topic_utils import format_list, format_text
 from graphrag_toolkit.lexical_graph.utils import LLMCache
+from graphrag_toolkit.lexical_graph.utils.prompt_data import bounded_args, data_prompt
 from graphrag_toolkit.lexical_graph.utils.llm_concurrency import shutdown as shutdown_llm_pool
 
 TEXT = 'Amy Bell works for Example Corp. Example Corp was founded in 1998.'
@@ -69,13 +72,18 @@ def cache_key_of(rendered, llm_json=STUB_LLM_JSON):
     '''
     return sha256(f'{llm_json},{rendered}'.encode('utf-8')).hexdigest()
 
+DATA_TEMPLATES = {
+    EXTRACT_PROPOSITIONS_PROMPT: EXTRACT_PROPOSITIONS_DATA,
+    EXTRACT_TOPICS_PROMPT: EXTRACT_TOPICS_DATA,
+}
+
 def render(template, constraints, **arguments):
     '''
-    Compose and format a template the way an extractor does.
+    Compose and format a shipped template the way an extractor does.
     '''
-    return PromptTemplate(
-        template=with_ontology_constraints(template, constraints)
-    ).format(**arguments)
+    return data_prompt(
+        with_ontology_constraints(template, constraints), DATA_TEMPLATES[template]
+    ).format(**bounded_args('text', **arguments))
 
 def capture_prompts():
     '''
@@ -240,15 +248,18 @@ class TestAnchorInsertion:
         for anchor in [EXTRACT_TOPICS_ANCHOR, EXTRACT_PROPOSITIONS_ANCHOR]:
             assert composed.count(anchor) == template.count(anchor)
 
-    def test_the_block_precedes_the_payload_in_the_topics_prompt(self):
-        """Verify the vocabulary is read before the propositions it applies to."""
-        composed = with_ontology_constraints(EXTRACT_TOPICS_PROMPT, 'BLOCK')
-        assert composed.index('BLOCK') < composed.index('<propositions>')
-
-    def test_the_block_precedes_the_payload_in_the_propositions_prompt(self):
-        """Verify the hint is read before the text it applies to."""
-        composed = with_ontology_constraints(EXTRACT_PROPOSITIONS_PROMPT, 'BLOCK')
-        assert composed.index('BLOCK') < composed.index('<text>')
+    @pytest.mark.parametrize('template,arguments', [
+        (EXTRACT_TOPICS_PROMPT, {'preferred_entity_classifications': '', 'preferred_topics': ''}),
+        (EXTRACT_PROPOSITIONS_PROMPT, {'source_info': 'src'}),
+    ], ids=['topics', 'propositions'])
+    def test_the_block_goes_in_the_instructions_and_the_payload_in_the_data(self, template, arguments):
+        """The block must sit in the system message at its anchor, and the payload only in the user message."""
+        messages = data_prompt(
+            with_ontology_constraints(template, 'BLOCK'), DATA_TEMPLATES[template]
+        ).format_messages(**bounded_args('text', text=TEXT, **arguments))
+        (system, user) = (m.content for m in messages)
+        assert 'BLOCK\n\n' in system and 'BLOCK' not in user
+        assert TEXT in user and TEXT not in system
 
     def test_only_the_first_occurrence_of_an_anchor_is_used(self):
         """Verify a template repeating an anchor receives the block once."""
@@ -457,7 +468,6 @@ class TestLLMPropositionExtractorRenderPoint:
             EXTRACT_PROPOSITIONS_PROMPT, '',
             text=TEXT,
             source_info='',
-            exclude_cache_keys=['source_info'],
         )
         assert prompts == [expected]
 
